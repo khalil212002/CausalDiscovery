@@ -56,10 +56,21 @@ like DAGitty and fully automatic causal discovery algorithms.
 
 ## Project layout (`src/`)
 
-- `main.py`: entry point; shows the splash screen, then the main window.
-- `screens/`: every screen / window / dock (main screen, splash, CI panel).
+- `main.py`: entry point; shows the splash screen, then the start screen
+  (new / open project), then the project's main window.
+- `screens/`: every screen / window / dock (start screen, main screen, splash,
+  CI panel, the shared project file dialogs).
 - `graph_editor/`: the self-contained graph editor widget (scene, nodes, arrows).
-- `CPDAG/`: the graph model and the CI logic, with no UI code.
+- `CPDAG/`: the graph model, the CI logic and project files, with no UI code.
+  A `CPDAG` is the open project: it saves / loads itself (`.causalitty`,
+  JSON: nodes with their `position`, `dataType` and dataset `column`, arrows,
+  and the dataset's path, separator, header flag and column names) and can be
+  created from an imported dataset. A dataset can also be linked, changed or
+  unlinked later (`link_dataset`, `set_column`). Its file path and `Dataset`
+  live in `cpdag.graph`.
+  `CPDAG/dataset.py` reads a dataset preview (first rows only) and guesses
+  its separator, header and column data types.
+- `project/`: the recent projects list (QSettings).
 - `models/`: all shared statics and config (variable types, colors, app name,
   window size, splash steps).
 

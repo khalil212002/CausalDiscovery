@@ -34,7 +34,7 @@ class GraphNode(Node, QGraphicsItemGroup):
     SELECTION_OUTSET = 4  # how far the ring sits outside the node body
 
     def __init__(self, name: str, type: VarTypes, pos=QPoint(0, 0), id=None):
-        Node.__init__(self, name, type, id)
+        Node.__init__(self, name, type, id, (QPointF(pos).x(), QPointF(pos).y()))
         QGraphicsItemGroup.__init__(self)
 
         self.setFlag(QGraphicsItemGroup.ItemIsMovable, True)
@@ -157,6 +157,9 @@ class GraphNode(Node, QGraphicsItemGroup):
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            # Keep the model's position (the node's center) in sync
+            center = self.pos() + QPointF(self.WIDTH / 2, self.HEIGHT / 2)
+            self.setPosition((center.x(), center.y()))
             for arrow in self.arrows():
                 arrow.update_position()
         return super().itemChange(change, value)

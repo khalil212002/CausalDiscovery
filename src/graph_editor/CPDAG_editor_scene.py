@@ -1,7 +1,9 @@
 from graph_editor.graph_editor_scene import GraphEditorScene
+from graph_editor.graph_arrow import GraphArrow
+from graph_editor.graph_node import GraphNode
 from CPDAG.CPDAG import CPDAG
 import networkx as nx
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtWidgets import QMessageBox
 import matplotlib.pyplot as plt
 from models import ui_colors
@@ -44,6 +46,10 @@ class CPDAGEditorScene(GraphEditorScene):
         self.cpdag.set_variable_type(node, varType)
         self.graphChanged.emit()
 
+    def setNodeDataType(self, node, dataType):
+        self.cpdag.set_data_type(node, dataType)
+        self.graphChanged.emit()
+
     def addArrow(self, fromNode, toNode, arrowType=ArrowTypes.USER):
         arr = super().addArrow(fromNode, toNode, arrowType)
         self.cpdag.add_arrow(fromNode, toNode, arr)
@@ -58,6 +64,34 @@ class CPDAGEditorScene(GraphEditorScene):
 
     def setArrowType(self, arrow, arrowType):
         super().setArrowType(arrow, arrowType)
+        self.graphChanged.emit()
+
+    def setCPDAG(self, cpdag):
+        """Show another graph (e.g. a loaded project), copied as graph items."""
+        for node in self.nodes():
+            GraphEditorScene.deleteNode(self, node)
+        self.cpdag = cpdag.toCPDAG(self.makeNode, GraphArrow)
+        for item in [*self.cpdag.nodes, *self.cpdag.arrows()]:
+            self.applyMode(item)
+            self.addItem(item)
+        self.graphChanged.emit()
+
+    @staticmethod
+    def makeNode(node):
+        return GraphNode(node.name, node.varType, QPointF(*node.position), node.id)
+
+    def linkDataset(self, dataset, columns):
+        for node in self.cpdag.link_dataset(dataset, columns, self.makeNode):
+            self.applyMode(node)
+            self.addItem(node)
+        self.graphChanged.emit()
+
+    def unlinkDataset(self):
+        self.cpdag.unlink_dataset()
+        self.graphChanged.emit()
+
+    def setNodeColumn(self, node, column):
+        self.cpdag.set_column(node, column)
         self.graphChanged.emit()
 
     def keyPressEvent(self, event):

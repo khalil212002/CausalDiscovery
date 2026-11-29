@@ -118,20 +118,21 @@ class GraphEditorScene(QGraphicsScene):
     def setEdgeArrows(self, u, v, pairs):
         """Make the edge between u and v exactly the given (from, to) pairs:
         [(u, v)], [(v, u)] or both for an undirected edge. The edge keeps its
-        arrow type. Returns the arrow of the first pair."""
+        arrow type and Domain Search result. Returns the arrow of the first
+        pair."""
         existing = {
             (a.fromNode, a.toNode): a
             for a in u.arrows()
             if v in (a.fromNode, a.toNode)
         }
-        arrowType = (
-            next(iter(existing.values())).arrowType if existing else ArrowTypes.USER
-        )
+        first = next(iter(existing.values()), None)
+        arrowType = first.arrowType if first else ArrowTypes.USER
+        suggestion = first.suggestion if first else None
         for pair in existing.keys() - set(pairs):
             self.deleteArrow(*pair)
         for pair in pairs:
             if pair not in existing:
-                self.addArrow(*pair, arrowType)
+                self.addArrow(*pair, arrowType).suggestion = suggestion
         fromNode, toNode = pairs[0]
         return next(a for a in fromNode.outArrows if a.toNode is toNode)
 

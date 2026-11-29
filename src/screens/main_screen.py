@@ -2,6 +2,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDockWidget, QMainWindow, QToolBar
 from graph_editor.graph_editor import GraphEditor
+from immersion.domain_search_controller import DomainSearchController
 from models.app_info import APP_NAME, MAIN_WINDOW_SIZE
 from screens.independencies_screen import IndependenciesScreen
 from screens.properties_screen import PropertiesScreen
@@ -53,9 +54,11 @@ class MainScreen(QMainWindow):
         self.toolBar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolBar)
 
-        # Not connected yet — handlers will be wired up later.
         self.domainSearchAction = QAction("Domain Search", self)
-        self.domainSearchAction.setToolTip("Run domain search")
+        self.domainSearch = DomainSearchController(
+            self.graphEditor.editorScene, self.domainSearchAction, self
+        )
+        # Not connected yet — the GES fix will be wired up later.
         self.gesFixAction = QAction("GES Fix", self)
         self.gesFixAction.setToolTip("Run GES fix")
 

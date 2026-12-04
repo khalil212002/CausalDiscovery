@@ -9,6 +9,15 @@ PROJECT_FILE_FILTER: str = f"Causalitty projects (*{PROJECT_EXTENSION})"
 # Name shown for a project that has never been saved
 UNTITLED_PROJECT_NAME: str = "Untitled"
 
+# DAGitty model code (the text in DAGitty's "Model code" box)
+DAGITTY_FILE_FILTER: str = "DAGitty model code (*.txt *.dagitty);;All files (*)"
+# Area an imported DAGitty layout is first stretched to, as (width, height),
+# like DAGitty stretches it to its canvas. DAGitty's nodes are much smaller
+# than ours, so the layout is then spread out until nodes are at least
+# IMPORT_GRID_SPACING apart, but at most DAGITTY_MAX_SPREAD times.
+DAGITTY_LAYOUT_SIZE: tuple[int, int] = (800, 500)
+DAGITTY_MAX_SPREAD: float = 4.0
+
 # Datasets that can be imported. Only a preview of their first rows is read,
 # to guess the separator, the header and each column's data type.
 DATASET_FILE_FILTER: str = "Datasets (*.csv *.tsv *.txt);;All files (*)"

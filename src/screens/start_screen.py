@@ -5,12 +5,13 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -20,8 +21,16 @@ import qtawesome as qta
 
 from models.app_info import APP_NAME, APP_SUBTITLE
 from CPDAG.CPDAG import CPDAG
-from project.recent_projects import recent_projects
-from screens.project_dialogs import new_project_from_dataset, open_project
+from project.recent_projects import (
+    clear_recent_projects,
+    recent_projects,
+    remove_recent_project,
+)
+from screens.project_dialogs import (
+    new_project_from_dagitty,
+    new_project_from_dataset,
+    open_project,
+)
 
 
 class StartScreen(QWidget):
@@ -44,6 +53,7 @@ class StartScreen(QWidget):
     ACTIONS = [
         ("newEmptyButton", "New Empty Project", "mdi6.file-plus-outline"),
         ("newFromDatasetButton", "New Project from Dataset…", "mdi6.table-large-plus"),
+        ("newFromDagittyButton", "New Project from DAGitty…", "mdi6.graph-outline"),
         ("openButton", "Open Project…", "mdi6.folder-open-outline"),
     ]
 
@@ -89,6 +99,13 @@ class StartScreen(QWidget):
         recent.addWidget(self._heading("Recent Projects"))
         self.recentList = QListWidget(self)
         self.recentList.itemActivated.connect(self.openRecent)
+        # Long paths are shortened in the middle (full path in the tooltip)
+        self.recentList.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.recentList.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.recentList.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.recentList.customContextMenuRequested.connect(self.showRecentMenu)
+        removeShortcut = QShortcut(QKeySequence.StandardKey.Delete, self.recentList)
+        removeShortcut.activated.connect(self.removeSelectedRecent)
         recent.addWidget(self.recentList, 1)
         self.noRecentLabel = QLabel("No recent projects.", self)
         self.noRecentLabel.setEnabled(False)
@@ -99,6 +116,9 @@ class StartScreen(QWidget):
         self.newEmptyButton.clicked.connect(lambda: self.choose(CPDAG()))
         self.newFromDatasetButton.clicked.connect(
             lambda: self.choose(new_project_from_dataset(self))
+        )
+        self.newFromDagittyButton.clicked.connect(
+            lambda: self.choose(new_project_from_dagitty(self))
         )
         self.openButton.clicked.connect(lambda: self.choose(open_project(self)))
 
@@ -130,6 +150,29 @@ class StartScreen(QWidget):
         if cpdag is None:
             self.refreshRecent()  # the file was dropped from the list
         self.choose(cpdag)
+
+    def showRecentMenu(self, pos):
+        item = self.recentList.itemAt(pos)
+        menu = QMenu(self)
+        if item is not None:
+            menu.addAction("Open", lambda: self.openRecent(item))
+            menu.addAction("Remove from List", lambda: self.removeRecent(item))
+            menu.addSeparator()
+        menu.addAction("Clear List", self.clearRecent)
+        menu.exec(self.recentList.viewport().mapToGlobal(pos))
+
+    def removeSelectedRecent(self):
+        item = self.recentList.currentItem()
+        if item is not None:
+            self.removeRecent(item)
+
+    def removeRecent(self, item):
+        remove_recent_project(item.data(Qt.ItemDataRole.UserRole))
+        self.refreshRecent()
+
+    def clearRecent(self):
+        clear_recent_projects()
+        self.refreshRecent()
 
     def choose(self, cpdag):
         if cpdag is not None:

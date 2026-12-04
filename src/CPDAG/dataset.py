@@ -168,6 +168,26 @@ def read_preview(path: str, separator: str | None = None) -> DatasetPreview:
     return DatasetPreview(path, separator, rows)
 
 
+def dataset_problem(dataset: Dataset) -> str | None:
+    """Why a linked dataset no longer fits the project (e.g. the file was
+    replaced and its columns moved), or None. Reads only its first rows."""
+    if not dataset.exists():
+        return f"The dataset was not found:\n{dataset.path}"
+    try:
+        preview = read_preview(dataset.path, dataset.separator)
+    except ProjectFileError as e:
+        return str(e)
+    expected = len(dataset.columnNames)
+    if expected and preview.columnCount != expected:
+        return (
+            f"The dataset now has {preview.columnCount} columns, but the "
+            f"project expects {expected}."
+        )
+    if dataset.hasHeader and not preview.guessHasHeader():
+        return "The dataset's first row no longer looks like column names."
+    return None
+
+
 def validate_columns(columns: list[DatasetColumn], nodes=()) -> str | None:
     """Why these columns can't be imported into a graph holding `nodes`, or
     None if they can."""

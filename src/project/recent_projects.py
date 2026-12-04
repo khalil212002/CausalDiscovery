@@ -31,6 +31,10 @@ def add_recent_project(path: str):
     _settings().setValue(RECENT_PROJECTS_KEY, paths[:MAX_RECENT_PROJECTS])
 
 
+def clear_recent_projects():
+    _settings().setValue(RECENT_PROJECTS_KEY, [])
+
+
 def remove_recent_project(path: str):
     paths = [p for p in recent_projects() if Path(p) != Path(path)]
     _settings().setValue(RECENT_PROJECTS_KEY, paths)

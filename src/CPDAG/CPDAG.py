@@ -15,7 +15,19 @@ from pgmpy.independencies import IndependenceAssertion
 
 from CPDAG.node import Node
 from CPDAG.arrow import Arrow
-from CPDAG.dataset import Dataset, DatasetColumn, ProjectFileError
+from CPDAG.dagitty import (
+    DIRECTED,
+    DagittyError,
+    layout_positions,
+    parse_dagitty,
+    to_dagitty,
+)
+from CPDAG.dataset import (
+    Dataset,
+    DatasetColumn,
+    ProjectFileError,
+    dataset_problem,
+)
 from models.arrow_types import ArrowTypes
 from models.data_types import DataTypes
 from models.project_info import (
@@ -213,6 +225,38 @@ class CPDAG(nx.DiGraph):
         graph.link_dataset(dataset, columns)
         return graph
 
+    @classmethod
+    def from_dagitty(cls, code: str) -> "CPDAG":
+        """New project from DAGitty model code. Positions are scaled to the
+        canvas; variables without one go in a grid below."""
+        parsed = parse_dagitty(code)
+        positions = layout_positions(parsed)
+        unplaced = [name for name in parsed.names if name not in positions]
+        graph = cls()
+        nodes = {}
+        try:
+            for name in parsed.names:
+                if name in positions:
+                    nodes[name] = graph.add_variable(
+                        Node(name, parsed.roles[name], position=positions[name])
+                    )
+            for name, position in zip(unplaced, graph._grid_below(len(unplaced))):
+                nodes[name] = graph.add_variable(
+                    Node(name, parsed.roles[name], position=position)
+                )
+        except ValueError as e:  # e.g. an empty quoted name
+            raise DagittyError(str(e)) from e
+
+        for u, v, kind in parsed.edges:
+            pairs = [(u, v)] if kind == DIRECTED else [(u, v), (v, u)]
+            for a, b in pairs:
+                if not graph.has_edge(nodes[a], nodes[b]):
+                    graph.add_arrow(nodes[a], nodes[b])
+        return graph
+
+    def to_dagitty(self) -> str:
+        return to_dagitty(self)
+
     def link_dataset(
         self, dataset: Dataset, columns: list[DatasetColumn], makeNode=None
     ) -> list[Node]:
@@ -244,6 +288,13 @@ class CPDAG(nx.DiGraph):
             node.setDataType(column.dataType)
             node.column = column.index
         return newNodes
+
+    def relocate_dataset(self, path: str) -> str | None:
+        """Point the linked dataset to a moved or renamed file, keeping its
+        settings and column links. Returns why the new file doesn't fit, if
+        it doesn't (see dataset_problem)."""
+        self.dataset.path = str(Path(path).resolve())
+        return dataset_problem(self.dataset)
 
     def unlink_dataset(self):
         """Forget the dataset; the variables keep their data types."""

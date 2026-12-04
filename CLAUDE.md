@@ -69,7 +69,8 @@ like DAGitty and fully automatic causal discovery algorithms.
   unlinked later (`link_dataset`, `set_column`). Its file path and `Dataset`
   live in `cpdag.graph`.
   `CPDAG/dataset.py` reads a dataset preview (first rows only) and guesses
-  its separator, header and column data types.
+  its separator, header and column data types. `CPDAG/dagitty.py` reads and
+  writes DAGitty model code (`CPDAG.from_dagitty`, `to_dagitty`).
 - `project/`: the recent projects list (QSettings).
 - `models/`: all shared statics and config (variable types, colors, app name,
   window size, splash steps).

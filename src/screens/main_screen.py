@@ -17,7 +17,11 @@ from graph_editor.graph_editor import GraphEditor
 from models.app_info import APP_NAME, MAIN_WINDOW_SIZE
 from CPDAG.CPDAG import CPDAG
 from screens.independencies_screen import IndependenciesScreen
+from project.recent_projects import clear_recent_projects, recent_projects
+from screens.dagitty_dialogs import DagittyExportDialog
 from screens.project_dialogs import (
+    check_dataset,
+    new_project_from_dagitty,
     choose_dataset,
     new_project_from_dataset,
     open_project,
@@ -113,13 +117,16 @@ class MainScreen(QMainWindow):
         entries = [
             ("New Empty Project", QKeySequence.StandardKey.New, self.newEmpty),
             ("New Project from Dataset…", None, self.newFromDataset),
+            ("New Project from DAGitty…", None, self.newFromDagitty),
             ("Open Project…", QKeySequence.StandardKey.Open, self.openProject),
+            "recent",
             None,
             ("Link Dataset…", None, self.linkDataset),
             ("Unlink Dataset", None, self.unlinkDataset),
             None,
             ("Save", QKeySequence.StandardKey.Save, self.save),
             ("Save As…", QKeySequence.StandardKey.SaveAs, self.saveAs),
+            ("Export to DAGitty…", None, self.exportToDagitty),
             None,
             ("Close Project", QKeySequence.StandardKey.Close, self.closeProject),
             ("Exit", QKeySequence.StandardKey.Quit, self.close),
@@ -127,6 +134,10 @@ class MainScreen(QMainWindow):
         for entry in entries:
             if entry is None:
                 fileMenu.addSeparator()
+                continue
+            if entry == "recent":
+                self.recentMenu = fileMenu.addMenu("Open Recent")
+                self.recentMenu.aboutToShow.connect(self.fillRecentMenu)
                 continue
             label, shortcut, handler = entry
             action = fileMenu.addAction(label)
@@ -147,6 +158,14 @@ class MainScreen(QMainWindow):
         self.graphEditor.editorScene.setCPDAG(cpdag)
         self.markSaved()
         self.updateDatasetLabel()
+        # After markSaved(), so locating a moved dataset counts as a change.
+        # Deferred so the window is shown before any warning about it.
+        QTimer.singleShot(0, self.checkDataset)
+
+    def checkDataset(self):
+        if check_dataset(self, self.cpdag):
+            self.updateDatasetLabel()
+            self.updateTitle()
 
     def updateDatasetLabel(self):
         self.unlinkDatasetAction.setEnabled(self.cpdag.dataset is not None)
@@ -199,6 +218,35 @@ class MainScreen(QMainWindow):
     def newFromDataset(self):
         if self.confirmDiscard():
             cpdag = new_project_from_dataset(self)
+            if cpdag is not None:
+                self.setProject(cpdag)
+
+    def newFromDagitty(self):
+        if self.confirmDiscard():
+            cpdag = new_project_from_dagitty(self)
+            if cpdag is not None:
+                self.setProject(cpdag)
+
+    def exportToDagitty(self):
+        DagittyExportDialog(self.cpdag, self).exec()
+
+    def fillRecentMenu(self):
+        self.recentMenu.clear()
+        paths = recent_projects()
+        for path in paths:
+            action = self.recentMenu.addAction(Path(path).stem)
+            action.setToolTip(path)
+            action.setStatusTip(path)
+            action.triggered.connect(lambda _, p=path: self.openRecent(p))
+        if not paths:
+            self.recentMenu.addAction("No recent projects").setEnabled(False)
+            return
+        self.recentMenu.addSeparator()
+        self.recentMenu.addAction("Clear Recent Projects", clear_recent_projects)
+
+    def openRecent(self, path):
+        if self.confirmDiscard():
+            cpdag = open_project(self, path)
             if cpdag is not None:
                 self.setProject(cpdag)
 

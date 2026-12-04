@@ -85,8 +85,14 @@ class MainScreen(QMainWindow):
         self.domainSearchAction.setToolTip("Run domain search")
         self.gesFixAction = QAction("GES Fix", self)
         self.gesFixAction.setToolTip("Run GES fix")
+        self.ciTestsAction = QAction("CI Tests", self)
+        self.ciTestsAction.setToolTip(
+            "Test every conditional independence the graph implies on the dataset"
+        )
+        self.ciTestsAction.triggered.connect(self.runCITests)
 
         self.toolBar.addAction(self.domainSearchAction)
+        self.toolBar.addAction(self.ciTestsAction)
         self.toolBar.addAction(self.gesFixAction)
 
         self.buildFileMenu()
@@ -275,6 +281,16 @@ class MainScreen(QMainWindow):
     def saveAs(self):
         return self.save(saveAs=True)
 
+    def runCITests(self):
+        if self.cpdag.dataset is None:
+            QMessageBox.information(
+                self, APP_NAME, "Link a dataset (File menu) to run the CI tests."
+            )
+            return
+        self.independenciesDock.show()
+        self.independenciesDock.raise_()
+        self.independenciesScreen.runAll()
+
     def closeProject(self):
         if self.confirmDiscard():
             self.closingToStart = True
@@ -284,6 +300,7 @@ class MainScreen(QMainWindow):
         if not self.closingToStart and not self.confirmDiscard():
             event.ignore()
             return
+        self.independenciesScreen.stop(wait=True)
         super().closeEvent(event)
         if self.closingToStart:
             self.projectClosed.emit()

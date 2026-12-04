@@ -23,3 +23,9 @@ CPDAG_PLOT_NODE: str = "lightblue"
 
 # Error messages shown in dialogs (e.g. the dataset import)
 ERROR_TEXT: str = "#e5534b"  # red, readable on light and dark
+
+# CI panel results: the data agrees with the independence, rejects it, or
+# the test couldn't run
+CI_PASS: str = "#3fb950"
+CI_FAIL: str = "#e5534b"
+CI_ERROR: str = "#d29922"

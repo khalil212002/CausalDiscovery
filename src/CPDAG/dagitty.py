@@ -9,7 +9,8 @@
 
 Supports dag and pdag graphs: directed (->, <-) and undirected (--) edges,
 chains (A -> B -> C), groups (A -> {B C}), the exposure / outcome / latent /
-adjusted roles and node positions. No UI code.
+adjusted roles and node positions. Variables without a role get OTHER.
+No UI code.
 
 pgmpy has a DAGitty parser, but it can't read pdag graphs and drops
 undirected edges, positions and the adjusted role, so this one is our own."""
@@ -325,7 +326,9 @@ def to_dagitty(cpdag) -> str:
     roles = {role: attribute for attribute, role in ROLE_ATTRIBUTES.items()}
     for node in nodes:
         x, y = node.position
-        attributes = [roles[node.varType], f'pos="{format_number(x)},{format_number(y)}"']
+        attributes = [f'pos="{format_number(x)},{format_number(y)}"']
+        if node.varType in roles:  # OTHER has no attribute
+            attributes.insert(0, roles[node.varType])
         lines.append(f"{format_name(node.name)} [{','.join(attributes)}]")
     edges = [(u, v, DIRECTED) for u, v in cpdag.directed_edges()]
     edges += [(u, v, UNDIRECTED) for u, v in undirected]

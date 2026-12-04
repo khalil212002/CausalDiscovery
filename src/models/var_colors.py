@@ -12,6 +12,7 @@ VAR_TYPE_COLORS: dict[VarTypes, str] = {
     VarTypes.OUTCOME: "#4f9bf5",  # blue
     VarTypes.ADJUSTED: "#f7f8f9",  # white
     VarTypes.UNOBSERVED: "#9aa0a6",  # gray
+    VarTypes.OTHER: "#c9a7f5",  # lavender
 }
 
 DEFAULT_VAR_COLOR: str = VAR_TYPE_COLORS[VarTypes.UNOBSERVED]

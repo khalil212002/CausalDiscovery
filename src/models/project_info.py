@@ -34,8 +34,9 @@ DATASET_SEPARATOR_LABELS: dict[str, str] = {
 # Names given to the columns of a dataset without a header row: X1, X2...
 DEFAULT_COLUMN_PREFIX: str = "X"
 
-# Type given to every variable imported from a dataset
-IMPORTED_VAR_TYPE: VarTypes = VarTypes.ADJUSTED
+# Role given to imported variables (dataset columns, DAGitty variables
+# without a role) until the user picks one
+IMPORTED_VAR_TYPE: VarTypes = VarTypes.OTHER
 
 # Grid used to lay out imported variables: spacing between node centers and
 # the position of the first one.

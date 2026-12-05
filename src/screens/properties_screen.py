@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from immersion.suggestion_boxes import AbstractsBox, SummaryBox
 from models.arrow_types import ARROW_TYPE_LABELS, ArrowTypes
+from models.data_types import DATA_TYPE_LABELS, NO_DATA_TYPE_LABEL, DataTypes
 from models.var_types import VarTypes
 
 
@@ -135,6 +136,7 @@ class PropertiesScreen(QWidget):
         "Select a node or an arrow to see its properties."
     )
     DESCRIPTION_HEIGHT = 96
+    NO_COLUMN_TEXT = "Not in the dataset"
 
     PAGE_MESSAGE = 0
     PAGE_NODE = 1
@@ -236,6 +238,33 @@ class PropertiesScreen(QWidget):
             self.nodeTypeCombo,
         )
 
+        data = sheet.addCategory("Data")
+        self.dataTypeCombo = QComboBox()
+        self.dataTypeCombo.setFrame(False)
+        self.dataTypeCombo.addItem(NO_DATA_TYPE_LABEL, None)
+        for dataType, label in DATA_TYPE_LABELS.items():
+            self.dataTypeCombo.addItem(label, dataType)
+        self.dataTypeCombo.activated.connect(self.applyDataType)
+        sheet.addRow(
+            data,
+            "Data type",
+            "Continuous variables are tested with partial correlation, "
+            "categorical ones with Chi-squared.",
+            self.dataTypeCombo,
+        )
+        self.columnCombo = QComboBox()
+        self.columnCombo.setFrame(False)
+        self.columnCombo.activated.connect(self.applyColumn)
+        sheet.addRow(
+            data,
+            "Dataset column",
+            "The dataset column holding this variable's values. It stays "
+            "linked when the variable is renamed. A column holds one "
+            "variable: picking a used one unlinks the other variable. Link a "
+            "dataset from the File menu.",
+            self.columnCombo,
+        )
+
         self.nodeIdRow = sheet.addRow(
             variable,
             "ID",
@@ -326,6 +355,10 @@ class PropertiesScreen(QWidget):
         self.nodeTypeCombo.setCurrentIndex(
             self.nodeTypeCombo.findData(self.node.varType)
         )
+        self.dataTypeCombo.setCurrentIndex(
+            self.dataTypeCombo.findData(self.node.dataType)
+        )
+        self.fillColumnCombo()
         self.nodeSheet.setValue(self.nodeIdRow, self.node.id)
         self.nodeSheet.setValue(self.inArrowsRow, str(len(self.node.inArrows)))
         self.nodeSheet.setValue(self.outArrowsRow, str(len(self.node.outArrows)))
@@ -395,6 +428,34 @@ class PropertiesScreen(QWidget):
         if self.node is not None:
             varType = VarTypes(self.nodeTypeCombo.itemData(index))
             self.scene.setNodeType(self.node, varType)
+
+    def fillColumnCombo(self):
+        # "Not in the dataset", then every column, naming the variable that
+        # uses it, e.g. "3: bmi (BMI)"
+        cpdag = self.scene.cpdag
+        users = {node.column: node.name for node in cpdag.nodes}
+        names = cpdag.dataset.columnNames if cpdag.dataset is not None else []
+        self.columnCombo.clear()
+        self.columnCombo.addItem(self.NO_COLUMN_TEXT, None)
+        for index, name in enumerate(names):
+            user = users.get(index)
+            used = f" ({user})" if user is not None and user != name else ""
+            self.columnCombo.addItem(f"{index + 1}: {name}{used}", index)
+        self.columnCombo.setCurrentIndex(
+            max(0, self.columnCombo.findData(self.node.column))
+        )
+        self.columnCombo.setEnabled(bool(names))
+
+    def applyColumn(self, index):
+        if self.node is not None:
+            self.scene.setNodeColumn(self.node, self.columnCombo.itemData(index))
+
+    def applyDataType(self, index):
+        if self.node is not None:
+            dataType = self.dataTypeCombo.itemData(index)
+            self.scene.setNodeDataType(
+                self.node, None if dataType is None else DataTypes(dataType)
+            )
 
     def applyDirection(self, index):
         if self.arrow is None:

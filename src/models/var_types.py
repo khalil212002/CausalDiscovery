@@ -6,3 +6,4 @@ class VarTypes(StrEnum):
     OUTCOME = auto()
     ADJUSTED = auto()
     UNOBSERVED = auto()
+    OTHER = auto()  # no role in the analysis (DAGitty: no attribute)

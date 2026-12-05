@@ -27,3 +27,6 @@ LOG_ERROR: str = "#e5534b"
 
 # Node color in the matplotlib CPDAG preview (press G in the editor)
 CPDAG_PLOT_NODE: str = "lightblue"
+
+# Error messages shown in dialogs (e.g. the dataset import)
+ERROR_TEXT: str = "#e5534b"  # red, readable on light and dark

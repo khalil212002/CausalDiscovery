@@ -25,20 +25,9 @@ from decision_process.prompts import (
 )
 from decision_process.pubmed_client import Article, search_meta_analyses
 from models.activity_log import SUCCESS
+from models.domain_search import LLM_ATTEMPTS, MAX_PAPERS_PER_PAIR, MAX_PARALLEL_PAIRS
 
 logger = logging.getLogger(__name__)
-
-# Many fetched papers turn out not to study the pair, so fetch enough that
-# some relevant ones remain after the LLM filters them out
-MAX_PAPERS = 12
-
-# Pairs searched at the same time. Most of the time is spent waiting on
-# PubMed and the LLM, so threads are enough. PubMed's rate limit is
-# respected inside pubmed_client.
-MAX_PARALLEL_PAIRS = 4
-
-# Times to ask the LLM for one pair when its answer can't be read
-LLM_ATTEMPTS = 2
 
 # How each outcome is counted in the "Domain Search finished" line
 OUTCOME_LABELS = {
@@ -143,7 +132,7 @@ def _unexpected_error(var_a: str, var_b: str) -> EdgeSuggestion:
 
 def _analyze_pair(var_a: str, var_b: str, llm: LLMProvider) -> EdgeSuggestion:
     """The actual search for one pair. Raises DecisionProcessError on failure."""
-    articles = search_meta_analyses(var_a, var_b, max_results=MAX_PAPERS)
+    articles = search_meta_analyses(var_a, var_b, max_results=MAX_PAPERS_PER_PAIR)
     if not articles:
         logger.info(
             "%s ↔ %s: done. No meta-analyses found on PubMed, so no edge.",

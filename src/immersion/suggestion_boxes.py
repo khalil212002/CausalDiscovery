@@ -24,8 +24,7 @@ from PySide6.QtWidgets import (
 
 from decision_process.edge_suggestion import EdgeSuggestion
 from decision_process.pair_result import get_abstracts, get_relationship, get_summary
-
-PUBMED_URL = "https://pubmed.ncbi.nlm.nih.gov/{pmid}/"
+from models.domain_search import PUBMED_ARTICLE_URL
 
 
 class TitledBox(QFrame):
@@ -132,7 +131,7 @@ class AbstractsBox(QWidget):
             abstract = escape(paper.abstract).replace("\n", "<br>")
             self.box.setHtml(
                 f"<b>{escape(paper.title)}</b><br>"
-                f'PMID: <a href="{PUBMED_URL.format(pmid=paper.pmid)}">'
+                f'PMID: <a href="{PUBMED_ARTICLE_URL.format(pmid=paper.pmid)}">'
                 f"{escape(paper.pmid)}</a>"
                 f"<p><i>{escape(paper.claim)}</i></p>"
                 f"<p>{abstract}</p>"

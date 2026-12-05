@@ -132,8 +132,7 @@ class PropertiesScreen(QWidget):
     """Shows and edits the selected node or arrow of the graph editor."""
 
     EMPTY_TEXT = (
-        "Select a node or an arrow (in Nodes or Arrows mode) to see its "
-        "properties."
+        "Select a node or an arrow to see its properties."
     )
     DESCRIPTION_HEIGHT = 96
 

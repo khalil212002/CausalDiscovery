@@ -19,21 +19,19 @@ from decision_process.errors import (
     LLMUnavailable,
 )
 from decision_process.llm_provider import LLMProvider
+from models.domain_search import (
+    GEMINI_MAX_RETRIES,
+    GEMINI_MAX_WAIT_SECONDS,
+    GEMINI_MODEL,
+    GEMINI_RETRY_BASE_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
 
-# Retries for errors that may pass on their own (per-minute rate limit,
-# server overloaded). The per-minute limit resets within 60 seconds.
-MAX_RETRIES = 3
-MAX_WAIT_SECONDS = 60
-
 
 class GeminiProvider(LLMProvider):
-    # A stable (non-preview) model that is fast and cheap enough to run once
-    # per variable pair. Pass another name to use a different model.
-    DEFAULT_MODEL = "gemini-3.5-flash"
-
-    def __init__(self, model: str = DEFAULT_MODEL):
+    # Pass a model name to use another model than the one set in models/
+    def __init__(self, model: str = GEMINI_MODEL):
         self._client = genai.Client(api_key=require_gemini_api_key())
         self._model = model
 
@@ -42,16 +40,19 @@ class GeminiProvider(LLMProvider):
 
         Raises a DecisionProcessError subclass if it still fails.
         """
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(GEMINI_MAX_RETRIES + 1):
             try:
                 return self._generate_once(prompt)
             except DecisionProcessError as error:
-                if not error.retryable or attempt == MAX_RETRIES:
+                if not error.retryable or attempt == GEMINI_MAX_RETRIES:
                     raise
-                wait = min(error.retry_after or 5 * 2**attempt, MAX_WAIT_SECONDS)
+                wait = min(
+                    error.retry_after or GEMINI_RETRY_BASE_SECONDS * 2**attempt,
+                    GEMINI_MAX_WAIT_SECONDS,
+                )
                 logger.warning(
                     "Gemini: %s Retrying in %.0f s (retry %d of %d).",
-                    error.message, wait, attempt + 1, MAX_RETRIES,
+                    error.message, wait, attempt + 1, GEMINI_MAX_RETRIES,
                 )
                 time.sleep(wait)
         raise AssertionError("unreachable")

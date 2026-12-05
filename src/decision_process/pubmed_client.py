@@ -14,16 +14,22 @@ import requests
 
 from decision_process.config import NCBI_API_KEY
 from decision_process.errors import PubMedUnavailable
+from models.app_info import APP_NAME
+from models.domain_search import (
+    PUBMED_EUTILS_URL,
+    PUBMED_INTERVAL_SECONDS,
+    PUBMED_INTERVAL_WITH_KEY_SECONDS,
+    PUBMED_MAX_RETRIES,
+    PUBMED_TIMEOUT_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
 
-EUTILS_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-TIMEOUT_SECONDS = 15
-
-# PubMed allows 3 requests per second without a key, 10 with one. Pairs are
-# searched in parallel, so every request waits its turn here.
-_MIN_INTERVAL = 0.12 if NCBI_API_KEY else 0.4
-_MAX_RETRIES = 3  # PubMed can still answer 429 (too many requests) when busy
+# Pairs are searched in parallel, so every request waits its turn here to
+# stay under PubMed's rate limit
+_MIN_INTERVAL = (
+    PUBMED_INTERVAL_WITH_KEY_SECONDS if NCBI_API_KEY else PUBMED_INTERVAL_SECONDS
+)
 _rate_lock = threading.Lock()
 _last_request = 0.0
 
@@ -74,7 +80,7 @@ def _pair_query(var_a: str, var_b: str, field: str) -> str:
 
 
 def _base_params() -> dict:
-    params = {"db": "pubmed", "tool": "Causalitty"}
+    params = {"db": "pubmed", "tool": APP_NAME}
     # A key raises PubMed's rate limit from 3 to 10 requests per second
     if NCBI_API_KEY:
         params["api_key"] = NCBI_API_KEY
@@ -89,17 +95,19 @@ def _get(endpoint: str, params: dict) -> requests.Response:
     the request still fails.
     """
     global _last_request
-    for attempt in range(_MAX_RETRIES + 1):
+    for attempt in range(PUBMED_MAX_RETRIES + 1):
         with _rate_lock:
             wait = _last_request + _MIN_INTERVAL - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             _last_request = time.monotonic()
 
-        last_try = attempt == _MAX_RETRIES
+        last_try = attempt == PUBMED_MAX_RETRIES
         try:
             response = requests.get(
-                f"{EUTILS_URL}/{endpoint}", params=params, timeout=TIMEOUT_SECONDS
+                f"{PUBMED_EUTILS_URL}/{endpoint}",
+                params=params,
+                timeout=PUBMED_TIMEOUT_SECONDS,
             )
         except requests.RequestException as e:  # timeout, no internet, DNS, ...
             if last_try:
@@ -120,7 +128,7 @@ def _get(endpoint: str, params: dict) -> requests.Response:
         wait = 1 + attempt  # 1s, 2s, 3s
         logger.warning(
             "PubMed: %s, retrying in %d s (retry %d of %d).",
-            problem, wait, attempt + 1, _MAX_RETRIES,
+            problem, wait, attempt + 1, PUBMED_MAX_RETRIES,
         )
         time.sleep(wait)
     raise AssertionError("unreachable")

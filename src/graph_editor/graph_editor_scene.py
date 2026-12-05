@@ -26,7 +26,9 @@ class GraphEditorScene(QGraphicsScene):
     - ARROWS: click a source then a target (or drag from one to the other)
               to add an arrow; doing it again removes the arrow. Ctrl+click
               picks several sources at once. Clicking an arrow selects it.
-    - SELECT: click nodes or drag a box to select several of them.
+    - SELECT: click nodes or drag a box to select several of them. Clicking
+              an arrow selects it alone (e.g. to read its Domain Search
+              result); the box only ever picks nodes.
     """
 
     modeChanged = Signal(object)
@@ -49,18 +51,18 @@ class GraphEditorScene(QGraphicsScene):
         self.modeChanged.emit(mode)
 
     def applyMode(self, item):
-        # Nodes move only in NODES mode; arrows can be selected in NODES and
-        # ARROWS modes (SELECT mode picks nodes only)
+        # Nodes move only in NODES mode; arrows can be selected in every mode
         if isinstance(item, GraphNode):
             item.setFlag(
                 QGraphicsItem.GraphicsItemFlag.ItemIsMovable,
                 self.mode is EditorMode.NODES,
             )
         else:
-            item.setFlag(
-                QGraphicsItem.GraphicsItemFlag.ItemIsSelectable,
-                self.mode is not EditorMode.SELECT,
-            )
+            item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+
+    def setArrowsSelectable(self, selectable):
+        for arrow in self.arrows():
+            arrow.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, selectable)
 
     def nodes(self):
         return [item for item in self.items() if isinstance(item, GraphNode)]
@@ -193,9 +195,21 @@ class GraphEditorScene(QGraphicsScene):
             event.accept()
         elif self.mode is EditorMode.SELECT:
             if node is None:
-                # Left unaccepted so the view starts a rubber band selection
+                arrow = self.arrowAt(event.scenePos())
+                if arrow is not None:
+                    self.clearSelection()
+                    arrow.setSelected(True)
+                    event.accept()
+                    return
+                # Left unaccepted so the view starts a rubber band selection.
+                # The box picks nodes only, so arrows are left out until the
+                # mouse is released.
+                self.setArrowsSelectable(False)
                 super().mousePressEvent(event)
                 return
+            # Picking nodes: drop a selected arrow so they never mix
+            for arrow in self.getSelectedArrows():
+                arrow.setSelected(False)
             node.setSelected(not node.isSelected())
             event.accept()
 
@@ -215,6 +229,8 @@ class GraphEditorScene(QGraphicsScene):
     def mouseReleaseEvent(self, event):
         if self.mode is not EditorMode.ARROWS:
             super().mouseReleaseEvent(event)
+            if self.mode is EditorMode.SELECT:
+                self.setArrowsSelectable(True)  # the rubber band is done
             return
 
         event.accept()

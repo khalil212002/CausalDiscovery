@@ -4,6 +4,7 @@ Uses NCBI's free E-utilities API in two steps: esearch turns a query into a
 list of paper IDs (PMIDs), then efetch returns each paper's title and abstract.
 """
 
+import logging
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -13,6 +14,8 @@ import requests
 
 from decision_process.config import NCBI_API_KEY
 from decision_process.errors import PubMedUnavailable
+
+logger = logging.getLogger(__name__)
 
 EUTILS_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 TIMEOUT_SECONDS = 15
@@ -46,11 +49,23 @@ def search_meta_analyses(var_a: str, var_b: str, max_results: int = 10) -> list[
     # reviews that list many risk factors, so they come second).
     # Without field tags PubMed expands terms so widely that off-topic
     # papers come back. [pt] = publication type, so only meta-analyses.
+    logger.info(
+        "%s ↔ %s: searching PubMed for meta-analyses with both in the title...",
+        var_a, var_b,
+    )
     title_ids = _search_ids(_pair_query(var_a, var_b, "ti"), max_results)
+    logger.info(
+        "%s ↔ %s: %d found by title. Searching titles and abstracts for more...",
+        var_a, var_b, len(title_ids),
+    )
     abstract_ids = _search_ids(_pair_query(var_a, var_b, "tiab"), max_results)
     pmids = list(dict.fromkeys(title_ids + abstract_ids))[:max_results]
     if not pmids:
         return []
+    logger.info(
+        "%s ↔ %s: %d meta-analyses selected. Downloading their abstracts...",
+        var_a, var_b, len(pmids),
+    )
     return _fetch_articles(pmids)
 
 
@@ -91,6 +106,7 @@ def _get(endpoint: str, params: dict) -> requests.Response:
                 raise PubMedUnavailable(
                     "Couldn't reach PubMed. Check your internet connection."
                 ) from e
+            problem = f"couldn't connect ({type(e).__name__})"
         else:
             if response.ok:
                 return response
@@ -100,7 +116,13 @@ def _get(endpoint: str, params: dict) -> requests.Response:
                     f"PubMed returned an error (HTTP {response.status_code}). "
                     "Try again in a few minutes."
                 )
-        time.sleep(1 + attempt)  # 1s, 2s, 3s
+            problem = f"HTTP {response.status_code}"
+        wait = 1 + attempt  # 1s, 2s, 3s
+        logger.warning(
+            "PubMed: %s, retrying in %d s (retry %d of %d).",
+            problem, wait, attempt + 1, _MAX_RETRIES,
+        )
+        time.sleep(wait)
     raise AssertionError("unreachable")
 
 

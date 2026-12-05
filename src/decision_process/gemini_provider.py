@@ -1,5 +1,6 @@
 """LLMProvider backed by Google's Gemini API (google-genai library)."""
 
+import logging
 import re
 import time
 
@@ -18,6 +19,8 @@ from decision_process.errors import (
     LLMUnavailable,
 )
 from decision_process.llm_provider import LLMProvider
+
+logger = logging.getLogger(__name__)
 
 # Retries for errors that may pass on their own (per-minute rate limit,
 # server overloaded). The per-minute limit resets within 60 seconds.
@@ -45,8 +48,12 @@ class GeminiProvider(LLMProvider):
             except DecisionProcessError as error:
                 if not error.retryable or attempt == MAX_RETRIES:
                     raise
-                wait = error.retry_after or 5 * 2**attempt  # 5s, 10s, 20s
-                time.sleep(min(wait, MAX_WAIT_SECONDS))
+                wait = min(error.retry_after or 5 * 2**attempt, MAX_WAIT_SECONDS)
+                logger.warning(
+                    "Gemini: %s Retrying in %.0f s (retry %d of %d).",
+                    error.message, wait, attempt + 1, MAX_RETRIES,
+                )
+                time.sleep(wait)
         raise AssertionError("unreachable")
 
     def _generate_once(self, prompt: str) -> str:

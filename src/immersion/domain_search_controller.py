@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QMessageBox
 from decision_process.edge_suggestion import EdgeSuggestion, EdgeType
 from decision_process.errors import DecisionProcessError
 from decision_process.pair_result import get_relationship, get_summary
+from models.activity_log import SUCCESS
 from models.arrow_types import ArrowTypes
 from models.editor_modes import EditorMode
 
@@ -88,6 +89,7 @@ class DomainSearchController(QObject):
 
             self.signals.succeeded.emit(domain_search(variables, GeminiProvider()))
         except DecisionProcessError as error:
+            logger.error("Domain Search couldn't run. %s", error.message)
             self.signals.failed.emit(error.message)
         except Exception:
             logger.exception("Domain Search failed")
@@ -103,6 +105,10 @@ class DomainSearchController(QObject):
             else:
                 noEdge.append(suggestion)
         self.updateAction()
+        logger.info(
+            "%d suggested edge%s added to the graph.",
+            added, "" if added == 1 else "s", extra=SUCCESS,
+        )
         self.window.statusBar().showMessage(
             f"Domain Search: {added} edge{'s' if added != 1 else ''} suggested.",
             self.STATUS_TIMEOUT_MS,
@@ -116,7 +122,11 @@ class DomainSearchController(QObject):
         u = self.nodesByName.get(suggestion.var_a)
         v = self.nodesByName.get(suggestion.var_b)
         if u not in self.scene.cpdag or v not in self.scene.cpdag:
-            return False  # deleted while the search was running
+            logger.warning(
+                "%s ↔ %s: not added, a variable was deleted during the search.",
+                suggestion.var_a, suggestion.var_b,
+            )
+            return False
         if suggestion.edge_type == EdgeType.DIRECTED:
             source = self.nodesByName[suggestion.source]
             target = self.nodesByName[suggestion.target]

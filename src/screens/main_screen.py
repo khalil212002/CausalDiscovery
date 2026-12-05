@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QDockWidget, QMainWindow, QToolBar
 from graph_editor.graph_editor import GraphEditor
 from immersion.domain_search_controller import DomainSearchController
 from models.app_info import APP_NAME, MAIN_WINDOW_SIZE
+from screens.activity_log_screen import ActivityLogScreen
 from screens.independencies_screen import IndependenciesScreen
 from screens.properties_screen import PropertiesScreen
 
@@ -13,6 +14,7 @@ class MainScreen(QMainWindow):
     # the Properties and CI docks (which share it)
     RIGHT_DOCKS_WIDTH = 380
     PROPERTIES_CI_HEIGHTS = (340, 400)
+    ACTIVITY_LOG_HEIGHT = 160
 
     def __init__(self):
         super().__init__()
@@ -48,6 +50,17 @@ class MainScreen(QMainWindow):
             [self.propertiesDock], [self.RIGHT_DOCKS_WIDTH], Qt.Orientation.Horizontal
         )
 
+        # Under the canvas only, so the right dock column keeps its full height
+        self.setCorner(Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea)
+        self.activityLogScreen = ActivityLogScreen(self)
+        self.activityLogDock = QDockWidget("Activity Log", self)
+        self.activityLogDock.setObjectName("activityLogDock")
+        self.activityLogDock.setWidget(self.activityLogScreen)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.activityLogDock)
+        self.resizeDocks(
+            [self.activityLogDock], [self.ACTIVITY_LOG_HEIGHT], Qt.Orientation.Vertical
+        )
+
         self.toolBar = QToolBar("Tools", self)
         self.toolBar.setObjectName("mainToolBar")
         self.toolBar.setMovable(False)
@@ -58,6 +71,7 @@ class MainScreen(QMainWindow):
         self.domainSearch = DomainSearchController(
             self.graphEditor.editorScene, self.domainSearchAction, self
         )
+        self.domainSearchAction.triggered.connect(self.showActivityLog)
         # Not connected yet — the GES fix will be wired up later.
         self.gesFixAction = QAction("GES Fix", self)
         self.gesFixAction.setToolTip("Run GES fix")
@@ -68,4 +82,9 @@ class MainScreen(QMainWindow):
         viewMenu = self.menuBar().addMenu("View")
         viewMenu.addAction(self.propertiesDock.toggleViewAction())
         viewMenu.addAction(self.independenciesDock.toggleViewAction())
+        viewMenu.addAction(self.activityLogDock.toggleViewAction())
         viewMenu.addAction(self.toolBar.toggleViewAction())
+
+    def showActivityLog(self):
+        self.activityLogDock.show()
+        self.activityLogDock.raise_()

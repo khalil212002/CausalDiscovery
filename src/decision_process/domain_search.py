@@ -7,12 +7,15 @@ found, then apply the flowchart rules to choose the edge type.
 import logging
 import sys
 import threading
+import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 
 from decision_process.edge_suggestion import EdgeSuggestion, EdgeType, Evidence
 from decision_process.errors import DecisionProcessError, LLMBadResponse
 from decision_process.llm_provider import LLMProvider
+from decision_process.pair_result import get_relationship
 from decision_process.prompts import (
     PairAnalysis,
     PaperFinding,
@@ -21,6 +24,7 @@ from decision_process.prompts import (
     parse_pair_response,
 )
 from decision_process.pubmed_client import Article, search_meta_analyses
+from models.activity_log import SUCCESS
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,16 @@ MAX_PARALLEL_PAIRS = 4
 
 # Times to ask the LLM for one pair when its answer can't be read
 LLM_ATTEMPTS = 2
+
+# How each outcome is counted in the "Domain Search finished" line
+OUTCOME_LABELS = {
+    EdgeType.DIRECTED: "directed",
+    EdgeType.UNDIRECTED: "undirected",
+    EdgeType.NO_EDGE: "no edge",
+    EdgeType.CONFLICT: "conflicting",
+    EdgeType.NO_EVIDENCE: "no evidence",
+    EdgeType.ERROR: "failed",
+}
 
 LINK_VERDICTS = {
     PaperVerdict.A_CAUSES_B,
@@ -52,25 +66,52 @@ def domain_search(variables: list[str], llm: LLMProvider) -> list[EdgeSuggestion
     started are skipped and also marked ERROR with that message.
     """
     pairs = list(combinations(variables, 2))
+    started = time.monotonic()
+    logger.info(
+        "Domain Search started: %d variables, %d pair%s, up to %d at a time.",
+        len(variables), len(pairs), "" if len(pairs) == 1 else "s", MAX_PARALLEL_PAIRS,
+    )
     stop = threading.Event()
     stop_reason: list[str] = []  # message of the error that stopped the search
 
     def run_pair(pair: tuple[str, str]) -> EdgeSuggestion:
         var_a, var_b = pair
         if stop.is_set():
+            logger.warning("%s ↔ %s: skipped.", var_a, var_b)
             return _error_suggestion(var_a, var_b, f"Skipped: {stop_reason[0]}")
         try:
             return _analyze_pair(var_a, var_b, llm)
         except DecisionProcessError as error:
+            logger.error("%s ↔ %s: failed. %s", var_a, var_b, error.message)
             if error.stops_search and not stop.is_set():
                 stop_reason.append(error.message)
                 stop.set()
+                logger.error(
+                    "Stopping Domain Search: every remaining pair would fail "
+                    "the same way, so they are skipped."
+                )
             return _error_suggestion(var_a, var_b, error.message)
         except Exception:
             return _unexpected_error(var_a, var_b)
 
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL_PAIRS) as pool:
-        return list(pool.map(run_pair, pairs))
+        suggestions = list(pool.map(run_pair, pairs))
+    _log_finished(suggestions, time.monotonic() - started)
+    return suggestions
+
+
+def _log_finished(suggestions: list[EdgeSuggestion], seconds: float) -> None:
+    counts = Counter(s.edge_type for s in suggestions)
+    parts = [
+        f"{counts[edge_type]} {label}"
+        for edge_type, label in OUTCOME_LABELS.items()
+        if counts[edge_type]
+    ]
+    message = "Domain Search finished in %.0f s: %s."
+    if counts[EdgeType.ERROR]:
+        logger.warning(message, seconds, ", ".join(parts))
+    else:
+        logger.info(message, seconds, ", ".join(parts), extra=SUCCESS)
 
 
 def suggest_edge(var_a: str, var_b: str, llm: LLMProvider) -> EdgeSuggestion:
@@ -104,11 +145,19 @@ def _analyze_pair(var_a: str, var_b: str, llm: LLMProvider) -> EdgeSuggestion:
     """The actual search for one pair. Raises DecisionProcessError on failure."""
     articles = search_meta_analyses(var_a, var_b, max_results=MAX_PAPERS)
     if not articles:
+        logger.info(
+            "%s ↔ %s: done. No meta-analyses found on PubMed, so no edge.",
+            var_a, var_b, extra=SUCCESS,
+        )
         return EdgeSuggestion(
             var_a, var_b, EdgeType.NO_EVIDENCE,
             summary="No meta-analyses found on PubMed for this pair.",
         )
 
+    logger.info(
+        "%s ↔ %s: asking the LLM what each of the %d abstracts found...",
+        var_a, var_b, len(articles),
+    )
     analysis = _ask_llm(var_a, var_b, articles, llm)
     relevant = [f for f in analysis.findings if f.verdict != PaperVerdict.NOT_RELEVANT]
 
@@ -122,7 +171,15 @@ def _analyze_pair(var_a: str, var_b: str, llm: LLMProvider) -> EdgeSuggestion:
     summary = analysis.summary
     if edge_type == EdgeType.NO_EVIDENCE:
         summary = "Meta-analyses were found, but none studied this pair directly."
-    return EdgeSuggestion(var_a, var_b, edge_type, source, target, summary, evidence)
+    suggestion = EdgeSuggestion(
+        var_a, var_b, edge_type, source, target, summary, evidence
+    )
+    logger.info(
+        "%s ↔ %s: done. %d of %d papers studied the pair. %s",
+        var_a, var_b, len(relevant), len(articles), get_relationship(suggestion),
+        extra=SUCCESS,
+    )
+    return suggestion
 
 
 def _ask_llm(
@@ -136,6 +193,10 @@ def _ask_llm(
         except LLMBadResponse:
             if attempt == LLM_ATTEMPTS - 1:
                 raise
+            logger.warning(
+                "%s ↔ %s: the LLM's answer couldn't be read, asking again.",
+                var_a, var_b,
+            )
     raise AssertionError("unreachable")
 
 
@@ -179,6 +240,7 @@ if __name__ == "__main__":
 
     if len(sys.argv) < 3:
         sys.exit("Give at least two variable names")
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     for s in domain_search(sys.argv[1:], GeminiProvider()):
         arrow = f"{s.source} -> {s.target}" if s.source else f"{s.var_a} -- {s.var_b}"

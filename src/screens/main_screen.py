@@ -293,6 +293,10 @@ class MainScreen(QMainWindow):
     def saveAs(self):
         return self.save(saveAs=True)
 
+    def showActivityLog(self):
+        self.activityLogDock.show()
+        self.activityLogDock.raise_()
+
     def closeProject(self):
         if self.confirmDiscard():
             self.closingToStart = True
@@ -314,6 +318,3 @@ if __name__ == "__main__":
     window = MainScreen()
     window.show()
     sys.exit(app.exec())
-    def showActivityLog(self):
-        self.activityLogDock.show()
-        self.activityLogDock.raise_()

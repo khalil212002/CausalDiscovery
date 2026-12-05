@@ -18,5 +18,12 @@ SPLASH_TITLE: str = "#e6e6e6"
 SPLASH_TEXT: str = "#9aa0a6"
 SPLASH_BAR_BACKGROUND: str = "#3a3c40"
 
+# Activity Log lines; mid tones that read on light and dark backgrounds.
+# Plain information uses the normal text color.
+LOG_TIMESTAMP: str = "#8b949e"
+LOG_SUCCESS: str = "#2da44e"
+LOG_WARNING: str = "#d4a72c"
+LOG_ERROR: str = "#e5534b"
+
 # Node color in the matplotlib CPDAG preview (press G in the editor)
 CPDAG_PLOT_NODE: str = "lightblue"

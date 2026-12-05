@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from immersion.suggestion_boxes import AbstractsBox, SummaryBox
 from models.arrow_types import ARROW_TYPE_LABELS, ArrowTypes
 from models.var_types import VarTypes
 
@@ -131,8 +132,7 @@ class PropertiesScreen(QWidget):
     """Shows and edits the selected node or arrow of the graph editor."""
 
     EMPTY_TEXT = (
-        "Select a node or an arrow (in Nodes or Arrows mode) to see its "
-        "properties."
+        "Select a node or an arrow to see its properties."
     )
     DESCRIPTION_HEIGHT = 96
 
@@ -194,6 +194,12 @@ class PropertiesScreen(QWidget):
         descriptionLayout.addWidget(self.descriptionTitle)
         descriptionLayout.addWidget(self.descriptionText, 1)
         layout.addWidget(self.descriptionBox)
+
+        # --- Domain Search result, for arrows suggested by it ---
+        self.summaryBox = SummaryBox(self.DESCRIPTION_HEIGHT, self)
+        self.abstractsBox = AbstractsBox(self.DESCRIPTION_HEIGHT, self)
+        layout.addWidget(self.summaryBox)
+        layout.addWidget(self.abstractsBox)
 
         for sheet in (self.nodeSheet, self.arrowSheet):
             sheet.currentItemChanged.connect(self.showDescription)
@@ -302,6 +308,15 @@ class PropertiesScreen(QWidget):
             else:
                 self.message.setText(self.EMPTY_TEXT)
             self.showPage(self.PAGE_MESSAGE)
+        self.showSuggestion()
+
+    def showSuggestion(self):
+        suggestion = self.arrow.suggestion if self.arrow is not None else None
+        self.summaryBox.setVisible(suggestion is not None)
+        self.abstractsBox.setVisible(suggestion is not None)
+        if suggestion is not None:
+            self.summaryBox.setSuggestion(suggestion)
+            self.abstractsBox.setSuggestion(suggestion)
 
     def showNode(self):
         self.edgeEnds = None

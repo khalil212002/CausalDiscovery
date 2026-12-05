@@ -14,8 +14,10 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 from graph_editor.graph_editor import GraphEditor
+from immersion.domain_search_controller import DomainSearchController
 from models.app_info import APP_NAME, MAIN_WINDOW_SIZE
 from CPDAG.CPDAG import CPDAG
+from screens.activity_log_screen import ActivityLogScreen
 from screens.independencies_screen import IndependenciesScreen
 from project.recent_projects import clear_recent_projects, recent_projects
 from screens.dagitty_dialogs import DagittyExportDialog
@@ -38,6 +40,7 @@ class MainScreen(QMainWindow):
     RIGHT_DOCKS_WIDTH = 380
     PROPERTIES_CI_HEIGHTS = (340, 400)
     TITLE_REFRESH_DELAY_MS = 200
+    ACTIVITY_LOG_HEIGHT = 160
 
     def __init__(self, cpdag: CPDAG | None = None):
         super().__init__()
@@ -74,15 +77,29 @@ class MainScreen(QMainWindow):
             [self.propertiesDock], [self.RIGHT_DOCKS_WIDTH], Qt.Orientation.Horizontal
         )
 
+        # Under the canvas only, so the right dock column keeps its full height
+        self.setCorner(Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea)
+        self.activityLogScreen = ActivityLogScreen(self)
+        self.activityLogDock = QDockWidget("Activity Log", self)
+        self.activityLogDock.setObjectName("activityLogDock")
+        self.activityLogDock.setWidget(self.activityLogScreen)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.activityLogDock)
+        self.resizeDocks(
+            [self.activityLogDock], [self.ACTIVITY_LOG_HEIGHT], Qt.Orientation.Vertical
+        )
+
         self.toolBar = QToolBar("Tools", self)
         self.toolBar.setObjectName("mainToolBar")
         self.toolBar.setMovable(False)
         self.toolBar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolBar)
 
-        # Not connected yet — handlers will be wired up later.
         self.domainSearchAction = QAction("Domain Search", self)
-        self.domainSearchAction.setToolTip("Run domain search")
+        self.domainSearch = DomainSearchController(
+            self.graphEditor.editorScene, self.domainSearchAction, self
+        )
+        self.domainSearchAction.triggered.connect(self.showActivityLog)
+        # Not connected yet — the GES fix will be wired up later.
         self.gesFixAction = QAction("GES Fix", self)
         self.gesFixAction.setToolTip("Run GES fix")
 
@@ -94,6 +111,7 @@ class MainScreen(QMainWindow):
         viewMenu = self.menuBar().addMenu("View")
         viewMenu.addAction(self.propertiesDock.toggleViewAction())
         viewMenu.addAction(self.independenciesDock.toggleViewAction())
+        viewMenu.addAction(self.activityLogDock.toggleViewAction())
         viewMenu.addAction(self.toolBar.toggleViewAction())
 
         self.datasetLabel = QLabel(self)
@@ -296,3 +314,6 @@ if __name__ == "__main__":
     window = MainScreen()
     window.show()
     sys.exit(app.exec())
+    def showActivityLog(self):
+        self.activityLogDock.show()
+        self.activityLogDock.raise_()

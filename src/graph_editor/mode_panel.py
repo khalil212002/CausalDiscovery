@@ -46,7 +46,8 @@ class EditorModePanel(QFrame):
             "Select",
             ("mdi6.book-search-outline", {}),
             "3",
-            "Select several nodes by clicking them or dragging a box",
+            "Select several nodes by clicking them or dragging a box, and "
+            "click an arrow to see its properties",
         ),
     ]
 

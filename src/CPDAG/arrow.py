@@ -6,6 +6,7 @@ from models.arrow_types import ArrowTypes
 
 if TYPE_CHECKING:
     from CPDAG.node import Node
+    from decision_process.edge_suggestion import EdgeSuggestion
 
 
 class Arrow:
@@ -13,6 +14,9 @@ class Arrow:
         self.arrowType = arrowType
         self.fromNode: Node | None = None
         self.toNode: Node | None = None
+        # The Domain Search result behind this arrow (decision, summary,
+        # abstracts), or None for arrows the user drew
+        self.suggestion: EdgeSuggestion | None = None
 
     def setArrowType(self, arrowType: ArrowTypes):
         self.arrowType = arrowType

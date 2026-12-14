@@ -4,6 +4,7 @@ with pgmpy's CI tests. No UI code.
 The columns the tests need are loaded into memory at once (pgmpy works on a
 DataFrame), so datasets larger than RAM aren't supported yet."""
 
+import math
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ if __name__ == "__main__":
 from dataclasses import dataclass
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 from pgmpy.ci_tests import ChiSquare, Pearsonr, PillaiTrace
 from scipy.stats import false_discovery_control
@@ -126,12 +128,18 @@ class CIResult:
 def adjusted_p_values(results: list[CIResult]) -> dict[CITest, float]:
     """Benjamini–Hochberg adjusted p-values of the results that have one, so
     running many tests doesn't make false failures likely. Results that
-    couldn't run are left out of the family."""
-    tested = [result for result in results if result.pValue is not None]
-    if not tested:
+    couldn't run are left out of the family, and so is a repeated test.
+    Never raises: scipy rejects p-values outside [0, 1], so only valid ones
+    are passed to it."""
+    pValues = {
+        result.test: result.pValue
+        for result in results
+        if result.pValue is not None and 0.0 <= result.pValue <= 1.0
+    }
+    if not pValues:
         return {}
-    adjusted = false_discovery_control([r.pValue for r in tested], method="bh")
-    return {result.test: float(p) for result, p in zip(tested, adjusted)}
+    adjusted = false_discovery_control(list(pValues.values()), method="bh")
+    return {test: float(p) for test, p in zip(pValues, adjusted)}
 
 
 def ci_tests(cpdag) -> list[CITest]:
@@ -165,26 +173,35 @@ def dataset_key(dataset: Dataset) -> tuple:
     return (dataset.path, dataset.separator, dataset.hasHeader, version)
 
 
-def load_columns(dataset: Dataset, types: dict[int, DataTypes]) -> pd.DataFrame:
-    """The given dataset columns, named by their index as text: numbers for
-    continuous ones (other values become missing), categories otherwise."""
+def data_name(variable: CIVariable) -> str:
+    """The name of a variable's values in the frame load_columns returns."""
+    return f"{variable.column}:{variable.dataType}"
+
+
+def load_columns(dataset: Dataset, variables) -> pd.DataFrame:
+    """The dataset columns of the given variables, named by data_name():
+    numbers for continuous ones (other values become missing), categories
+    otherwise. A column read as two data types gets both."""
+    variables = {data_name(v): v for v in variables}
     frame = pd.read_csv(
         dataset.path,
         sep=dataset.separator,
         header=0 if dataset.hasHeader else None,
         names=list(range(len(dataset.columnNames))) if dataset.columnNames else None,
-        usecols=sorted(types),
+        usecols=sorted({v.column for v in variables.values()}),
+        index_col=False,  # else a row with extra fields shifts the columns
         dtype=str,
         encoding="utf-8-sig",
         skipinitialspace=True,
     )
     columns = {}
-    for column, dataType in types.items():
-        values = frame[column].str.strip().replace("", None)
-        if dataType == DataTypes.CONTINUOUS:
-            columns[str(column)] = pd.to_numeric(values, errors="coerce")
+    for name, variable in variables.items():
+        values = frame[variable.column].str.strip().replace("", None)
+        if variable.dataType == DataTypes.CONTINUOUS:
+            numbers = pd.to_numeric(values, errors="coerce")
+            columns[name] = numbers.where(np.isfinite(numbers))  # inf: missing
         else:
-            columns[str(column)] = values.astype("category")
+            columns[name] = values.astype("category")
     return pd.DataFrame(columns)
 
 
@@ -192,8 +209,11 @@ def run_test(test: CITest, data: pd.DataFrame) -> CIResult:
     """Run one test with pgmpy on the loaded columns (see load_columns),
     using the rows where none of its variables is missing."""
     result = CIResult(test, test.method)
-    names = [str(v.column) for v in test.variables]
-    rows = data[names].dropna()
+    # Named by position, so two variables on one column stay apart
+    names = [f"v{i}" for i in range(len(test.variables))]
+    rows = pd.DataFrame(
+        {name: data[data_name(v)] for name, v in zip(names, test.variables)}
+    ).dropna()
     for name in names:  # drop categories absent from these rows
         if isinstance(rows[name].dtype, pd.CategoricalDtype):
             rows[name] = rows[name].cat.remove_unused_categories()
@@ -215,18 +235,30 @@ def run_test(test: CITest, data: pd.DataFrame) -> CIResult:
     except Exception as e:  # pgmpy raises various errors on degenerate data
         result.error = f"pgmpy couldn't run the test: {e}"
         return result
-    result.pValue = float(pgmpyTest.p_value_)
-    result.statistic = float(pgmpyTest.statistic_)
-    dof = getattr(pgmpyTest, "dof_", None)
+    pValue = finite(pgmpyTest.p_value_)
+    if pValue is None:  # e.g. a perfectly collinear conditioning set
+        result.error = "pgmpy couldn't compute a p-value for this data"
+        return result
+    result.pValue = min(max(pValue, 0.0), 1.0)  # rounding can step outside
+    result.statistic = finite(pgmpyTest.statistic_)
+    dof = finite(getattr(pgmpyTest, "dof_", None))
     result.dof = None if dof is None else int(dof)
     # Pearsonr's statistic is the signed partial correlation
-    estimate = (
-        pgmpyTest.statistic_
+    result.estimate = (
+        result.statistic
         if test.method == CIMethods.PARTIAL_CORRELATION
-        else getattr(pgmpyTest, "effect_size_", None)
+        else finite(getattr(pgmpyTest, "effect_size_", None))
     )
-    result.estimate = None if estimate is None else float(estimate)
     return result
+
+
+def finite(value) -> float | None:
+    """value as a float, or None when it's missing, NaN or infinite."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def run_tests(
@@ -253,13 +285,12 @@ def run_tests(
 
     if not runnable:
         return ordered()
-    problem = dataset_problem(dataset)
-    if problem is None:
-        types = {v.column: v.dataType for test in runnable for v in test.variables}
-        try:
-            data = load_columns(dataset, types)
-        except (OSError, ValueError, pd.errors.ParserError) as e:
-            problem = f"Can't read the dataset: {e}"
+    try:
+        problem = dataset_problem(dataset)
+        if problem is None:
+            data = load_columns(dataset, (v for t in runnable for v in t.variables))
+    except Exception as e:  # any unreadable file: a message, never a crash
+        problem = f"Can't read the dataset: {e}"
     if problem:
         for test in runnable:
             results[test] = CIResult(test, test.method, error=problem)
@@ -268,7 +299,10 @@ def run_tests(
     for done, test in enumerate(runnable, 1):
         if cancelled is not None and cancelled():
             raise CICancelled()
-        results[test] = run_test(test, data)
+        try:
+            results[test] = run_test(test, data)
+        except Exception as e:  # one bad test must never stop the others
+            results[test] = CIResult(test, test.method, error=f"Unexpected error: {e}")
         if progress is not None:
             progress(done)
     return ordered()
@@ -276,8 +310,6 @@ def run_tests(
 
 if __name__ == "__main__":
     import tempfile
-
-    import numpy as np
 
     # smoking -> tar -> cancer, a categorical chain a -> b -> c, and
     # a -> cancer to mix both kinds

@@ -250,7 +250,7 @@ class IndependenciesScreen(QWidget):
             estimate = self.table.item(row, self.COLUMN_ESTIMATE)
             icon = self.table.item(row, self.COLUMN_RESULT)
             shownP = None if result is None or result.pValue is None else (
-                adjusted[test] if adjust else result.pValue
+                adjusted.get(test, result.pValue) if adjust else result.pValue
             )
             passed = None if shownP is None else shownP >= significance
 
@@ -308,7 +308,9 @@ class IndependenciesScreen(QWidget):
             if adjustedP is not None
             else "",
             f"Statistic: {result.statistic:.4g}"
-            + ("" if result.dof is None else f" (df = {result.dof})"),
+            + ("" if result.dof is None else f" (df = {result.dof})")
+            if result.statistic is not None
+            else "",
             f"Estimate ({CI_ESTIMATE_LABELS[result.method]}): {result.estimate:.4g}"
             if result.estimate is not None
             else "",

@@ -71,6 +71,11 @@ like DAGitty and fully automatic causal discovery algorithms.
   `CPDAG/dataset.py` reads a dataset preview (first rows only) and guesses
   its separator, header and column data types. `CPDAG/dagitty.py` reads and
   writes DAGitty model code (`CPDAG.from_dagitty`, `to_dagitty`).
+  `CPDAG/ci_tests.py` turns the graph's implied independencies into tests
+  (`ci_tests`) and runs them with pgmpy's CI tests (`run_tests`): Pearsonr
+  for continuous data, ChiSquare for categorical, PillaiTrace for mixed. It
+  loads the needed columns into memory for now. The CI panel runs it on a
+  `QThread` and caches results per test and dataset version.
 - `project/`: the recent projects list (QSettings).
 - `models/`: all shared statics and config (variable types, colors, app name,
   window size, splash steps).
@@ -89,6 +94,9 @@ like DAGitty and fully automatic causal discovery algorithms.
   `QEvent.PaletteChange` call `qta.reset_cache()` and set the icons again.
 - Make every file runnable on its own for testing when possible
   (`if __name__ == "__main__":`).
+- Use a library's implementation when one exists (pgmpy, numpy, pandas,
+  scipy, networkx...) instead of writing your own; only hand-roll what no
+  available library provides.
 - Don't overuse comments. Use them to explain the general purpose of the code,
   or to describe a piece of code that's hard to understand.
 

@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QDoubleSpinBox,
     QHBoxLayout,
     QHeaderView,
@@ -23,12 +24,22 @@ from PySide6.QtWidgets import (
 
 import qtawesome as qta
 
-from CPDAG.ci_tests import CICancelled, CIResult, CITest, ci_tests, dataset_key, run_tests
+from CPDAG.ci_tests import (
+    CICancelled,
+    CIResult,
+    CITest,
+    adjusted_p_values,
+    ci_tests,
+    dataset_key,
+    run_tests,
+)
 from models import ui_colors
 from models.ci_info import (
+    ADJUSTMENT_LABEL,
     CI_METHOD_LABELS,
     CI_RESULT_DECIMALS,
     CI_ESTIMATE_LABELS,
+    DEFAULT_ADJUST_P_VALUES,
     DEFAULT_SIGNIFICANCE,
     SIGNIFICANCE_DECIMALS,
     SIGNIFICANCE_RANGE,
@@ -78,6 +89,7 @@ class IndependenciesScreen(QWidget):
     COLUMN_RESULT = 3
     COLUMN_RUN = 4
     HEADERS = ["Independence", "p-value", "Estimate", "", ""]
+    ADJUSTED_P_HEADER = "p (adj.)"
 
     RUN_ICON = "mdi6.play"
     RUN_ALL_ICON = "mdi6.fast-forward"
@@ -120,6 +132,16 @@ class IndependenciesScreen(QWidget):
         )
         self.significance.valueChanged.connect(self.showResults)
         header.addWidget(self.significance, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.adjust = QCheckBox("Adjust (BH)", self)
+        self.adjust.setChecked(DEFAULT_ADJUST_P_VALUES)
+        self.adjust.setToolTip(
+            f"Adjust the p-values for running many tests at once "
+            f"({ADJUSTMENT_LABEL}), so a few false failures don't show up by "
+            "chance"
+        )
+        self.adjust.toggled.connect(self.showResults)
+        header.addWidget(self.adjust, 0, Qt.AlignmentFlag.AlignTop)
 
         self.runAllButton = QToolButton(self)
         self.runAllButton.setIconSize(
@@ -215,16 +237,24 @@ class IndependenciesScreen(QWidget):
     def showResults(self):
         """Fill every row from the results known for the current dataset."""
         significance = self.significance.value()
-        key = None if self.dataset is None else dataset_key(self.dataset)
+        adjust = self.adjust.isChecked()
+        self.table.horizontalHeaderItem(self.COLUMN_P).setText(
+            self.ADJUSTED_P_HEADER if adjust else self.HEADERS[self.COLUMN_P]
+        )
+        results = [self.resultOf(test) for test in self.tests]
+        # One family: every listed independence tested on this dataset
+        adjusted = adjusted_p_values([r for r in results if r is not None])
         failed = 0
-        for row, test in enumerate(self.tests):
-            result = None if key is None else self.results.get((key, test))
+        for row, (test, result) in enumerate(zip(self.tests, results)):
             p = self.table.item(row, self.COLUMN_P)
             estimate = self.table.item(row, self.COLUMN_ESTIMATE)
             icon = self.table.item(row, self.COLUMN_RESULT)
-            passed = None if result is None else result.passed(significance)
+            shownP = None if result is None or result.pValue is None else (
+                adjusted[test] if adjust else result.pValue
+            )
+            passed = None if shownP is None else shownP >= significance
 
-            p.setText(self.NOT_TESTED_TEXT if passed is None else self.formatP(result.pValue))
+            p.setText(self.NOT_TESTED_TEXT if passed is None else self.formatP(shownP))
             estimate.setText(
                 self.NOT_TESTED_TEXT
                 if result is None or result.estimate is None
@@ -240,15 +270,16 @@ class IndependenciesScreen(QWidget):
                 icon.setIcon(qta.icon(self.FAIL_ICON, color=ui_colors.CI_FAIL))
                 failed += 1
 
-            tip = self.describe(result, passed)
+            tip = self.describe(result, passed, adjusted.get(test))
             for column in range(self.COLUMN_RUN):
                 self.table.item(row, column).setToolTip(tip)
 
-        tested = sum(1 for test in self.tests if self.resultOf(test) is not None)
+        tested = sum(1 for result in results if result is not None)
         if tested and self.runner is None:
+            how = f"{ADJUSTMENT_LABEL} adjusted" if adjust else "not adjusted"
             self.status.setText(
                 f"{self.message} {tested} tested, {failed} failed at α = "
-                f"{significance:g}."
+                f"{significance:g} ({how})."
             )
         self.updateRunAllButton()
 
@@ -257,7 +288,9 @@ class IndependenciesScreen(QWidget):
         return f"< {smallest:g}" if p < smallest else f"{p:.{CI_RESULT_DECIMALS}f}"
 
     @staticmethod
-    def describe(result: CIResult | None, passed: bool | None) -> str:
+    def describe(
+        result: CIResult | None, passed: bool | None, adjustedP: float | None
+    ) -> str:
         if result is None:
             return "Not tested yet"
         if result.error:
@@ -271,6 +304,9 @@ class IndependenciesScreen(QWidget):
             verdict,
             f"Test: {CI_METHOD_LABELS[result.method]}",
             f"p-value: {result.pValue:.3g}",
+            f"Adjusted p-value ({ADJUSTMENT_LABEL}): {adjustedP:.3g}"
+            if adjustedP is not None
+            else "",
             f"Statistic: {result.statistic:.4g}"
             + ("" if result.dof is None else f" (df = {result.dof})"),
             f"Estimate ({CI_ESTIMATE_LABELS[result.method]}): {result.estimate:.4g}"

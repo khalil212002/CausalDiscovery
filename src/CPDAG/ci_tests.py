@@ -15,6 +15,7 @@ from typing import Callable
 
 import pandas as pd
 from pgmpy.ci_tests import ChiSquare, Pearsonr, PillaiTrace
+from scipy.stats import false_discovery_control
 from sklearn.base import BaseEstimator
 from sklearn.linear_model import LinearRegression, LogisticRegression
 
@@ -120,6 +121,17 @@ class CIResult:
         if self.pValue is None:
             return None
         return self.pValue >= significance
+
+
+def adjusted_p_values(results: list[CIResult]) -> dict[CITest, float]:
+    """Benjamini–Hochberg adjusted p-values of the results that have one, so
+    running many tests doesn't make false failures likely. Results that
+    couldn't run are left out of the family."""
+    tested = [result for result in results if result.pValue is not None]
+    if not tested:
+        return {}
+    adjusted = false_discovery_control([r.pValue for r in tested], method="bh")
+    return {result.test: float(p) for result, p in zip(tested, adjusted)}
 
 
 def ci_tests(cpdag) -> list[CITest]:
@@ -298,9 +310,12 @@ if __name__ == "__main__":
         CITest(var("a", D), var("cancer", C), (var("tar", C),)),  # fails
         CITest(CIVariable("u", None, C), var("tar", C)),  # unlinked: error
     ]
-    for result in run_tests(dataset, tests):
+    results = run_tests(dataset, tests)
+    adjusted = adjusted_p_values(results)
+    for result in results:
         print(
             f"{result.test.label:30} {str(result.method):20} p={result.pValue} "
+            f"p_bh={adjusted.get(result.test)} "
             f"est={result.estimate} n={result.rows} ok={result.passed(0.05)} "
             f"{result.error or ''}"
         )

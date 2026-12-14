@@ -29,5 +29,10 @@ SIGNIFICANCE_RANGE: tuple[float, float] = (0.001, 0.5)
 SIGNIFICANCE_STEP: float = 0.01
 SIGNIFICANCE_DECIMALS: int = 3
 
+# Benjamini–Hochberg adjustment of the p-values for running many tests at
+# once. On by default; the user can turn it off in the CI panel.
+DEFAULT_ADJUST_P_VALUES: bool = True
+ADJUSTMENT_LABEL: str = "Benjamini–Hochberg"
+
 # Decimals shown for p-values and estimates in the CI panel
 CI_RESULT_DECIMALS: int = 3
